@@ -23,7 +23,7 @@ class MyPlugin(Plugin):
 
 ## Event handlers
 
-Five optional methods, each auto-wired to the matching `PluginContext.subscribe()` call the moment you override it — no manual `subscribe()` call needed:
+Seven optional methods, each auto-wired to the matching `PluginContext.subscribe()` call the moment you override it — no manual `subscribe()` call needed:
 
 | Method | Fires when |
 |---|---|
@@ -33,12 +33,15 @@ Five optional methods, each auto-wired to the matching `PluginContext.subscribe(
 | `on_selection_changed(event)` | The active signal selection changes |
 | `on_cursor_moved(event)` | A visible cursor's position changes |
 | `on_measurement_closed(event)` | Any measurement closes — real or virtual, broadcast to every plugin, not targeted |
+| `on_measurement_updated(event)` | A virtual measurement's channel tree gains or loses a signal after registration |
 
 Only override the ones you actually use — an un-overridden handler is simply never subscribed, at zero cost.
 
 **A raising handler is caught and logged, never propagated.** If your `on_signal_added` raises, the exception is swallowed (logged on the application side, not surfaced to you) and every *other* subscriber keeps working normally. This means a bug in your event handler degrades silently from your plugin's own perspective — test your handlers directly, don't rely on the app telling you something broke.
 
 **`on_measurement_closed`'s one real caveat:** your plugin's own virtual measurement being closed as part of *your own* plugin's deactivation does **not** reach this handler — by the time your virtual measurements are torn down, your plugin has already been unsubscribed from this event (so it never gets a "your own thing you already know about" callback during its own shutdown). Any *other* still-active plugin, and any close that isn't part of your plugin's own deactivation (a user closing your virtual measurement via File → Close Measurement while your plugin stays active, for instance), does reach this handler normally. See `docs/plugin-context.md`'s virtual measurement section for the full explanation.
+
+**`on_measurement_updated` has no equivalent caveat** — it only ever fires from an explicit `attach_virtual_signal`/`detach_virtual_signal` call your own (still-active) code makes, never as a side effect of your own plugin's deactivation tearing down its virtual measurements.
 
 ## Declaring your plugin
 

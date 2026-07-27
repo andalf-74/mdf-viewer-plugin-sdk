@@ -183,8 +183,21 @@ class PluginContext:
     def attach_virtual_signal(
         self, measurement: VirtualMeasurementLoader, signal: VirtualSignal,
     ) -> None:
-        """Attach *signal* to *measurement*'s channel tree. Callable any
-        number of times before register_virtual_measurement().
+        """Attach *signal* to *measurement*'s channel tree. Callable at
+        any point in *measurement*'s lifetime — not only before
+        register_virtual_measurement(). If *measurement* is already
+        registered, the Signal Browser reflects the new signal
+        immediately.
+        """
+        ...
+
+    def detach_virtual_signal(
+        self, measurement: VirtualMeasurementLoader, signal: VirtualSignal,
+    ) -> None:
+        """Detach *signal* from *measurement*'s channel tree, by
+        identity. If *signal* is currently plotted anywhere, it is
+        removed from every plot immediately. A no-op if *signal* was
+        never attached to *measurement*.
         """
         ...
 
@@ -194,10 +207,13 @@ class PluginContext:
         badge) and everywhere else a real measurement would be. *label*
         is auto-disambiguated against existing labels if it collides
         (e.g. "My Measurement" -> "My Measurement (2)") — you don't need
-        to track uniqueness yourself. Every virtual measurement your
-        plugin has registered is automatically removed when your plugin
-        deactivates (Reload, or app shutdown) — you don't need to clean
-        these up yourself either.
+        to track uniqueness yourself. Calling this again with the same
+        *measurement* instance that's already registered is a safe,
+        logged no-op — you don't need to track whether you've already
+        registered it. Every virtual measurement your plugin has
+        registered is automatically removed when your plugin deactivates
+        (Reload, or app shutdown) — you don't need to clean these up
+        yourself either.
         """
         ...
 
@@ -212,9 +228,10 @@ class PluginContext:
     def subscribe(self, event_name: str, handler: Callable[[Any], None]) -> None:
         """Subscribe *handler* to one of: "file_loaded", "signal_added",
         "signal_removed", "selection_changed", "cursor_moved",
-        "measurement_closed". A raising handler is caught and logged,
-        never propagated — it won't break the event bus for other
-        subscribers, but your plugin also won't be told it failed.
+        "measurement_closed", "measurement_updated". A raising handler
+        is caught and logged, never propagated — it won't break the
+        event bus for other subscribers, but your plugin also won't be
+        told it failed.
         """
         ...
 

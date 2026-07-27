@@ -2,7 +2,7 @@
 
 PluginContext (plugin_api/context.pyi) is what your plugin RECEIVES;
 Plugin is what you WRITE. Declare metadata as class attributes, override
-activate() (mandatory), deactivate() (optional), and any of the five
+activate() (mandatory), deactivate() (optional), and any of the seven
 on_*() event handlers you need (optional — only override the ones you
 use; each is auto-wired to the matching PluginContext.subscribe() call
 for you, with no manual subscribe() needed).
@@ -15,6 +15,7 @@ from mdf_viewer.plugin_api.types import (
     PluginCursorMovedEvent,
     PluginFileLoadedEvent,
     PluginMeasurementClosedEvent,
+    PluginMeasurementUpdatedEvent,
     PluginSelectionChangedEvent,
     PluginSignalAddedEvent,
     PluginSignalRemovedEvent,
@@ -89,6 +90,18 @@ class Plugin:
         for an important caveat: your own virtual measurement being
         closed as part of your OWN plugin's deactivation does NOT reach
         this handler.
+        """
+        ...
+
+    def on_measurement_updated(self, event: PluginMeasurementUpdatedEvent) -> None:
+        """Override to be notified whenever a virtual measurement's
+        channel tree gains or loses a signal after registration
+        (event.signal_name, event.change is "attached" or "detached").
+        Broadcast, not targeted — the same as on_measurement_closed.
+        Unlike on_measurement_closed, there's no plugin-deactivation-
+        teardown ordering subtlety here: this only ever fires from an
+        explicit attach_virtual_signal/detach_virtual_signal call your
+        own (still-active) code makes.
         """
         ...
 

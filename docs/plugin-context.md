@@ -69,10 +69,37 @@ def _on_create(self):
 
 - **`create_virtual_signal(name, resolver, *, unit="", comment="") -> VirtualSignal`** — `resolver` is a zero-argument callable returning `(SignalData, SignalMetadata)`. It's invoked lazily, only when the application actually needs this signal's data (e.g. when the user clicks to plot it) — never at creation time.
 - **`create_virtual_measurement() -> VirtualMeasurementLoader`** — an empty measurement, not yet visible anywhere.
-- **`attach_virtual_signal(measurement, signal)`** — attaches a signal to a measurement's channel tree. Callable any number of times before registering.
-- **`register_virtual_measurement(measurement, label)`** — adds the measurement to the application's pool: it now appears in the Signal Browser with a `"(virtual)"` badge, its Replace… action is disabled (there's no file to replace), and it otherwise behaves like a real measurement for offset/Primary/Sync purposes. `label` is auto-disambiguated against existing labels if it collides (`"My Measurement"` → `"My Measurement (2)"`) — you don't need to track uniqueness yourself.
+- **`attach_virtual_signal(measurement, signal)`** — attaches a signal to a measurement's channel tree. Works at any point in the measurement's lifetime, not only before registering — if the measurement is already registered, the Signal Browser reflects the new signal immediately.
+- **`detach_virtual_signal(measurement, signal)`** — detaches a signal, found by identity, from a measurement's channel tree. If that signal is currently plotted anywhere, it's removed from every plot immediately. A no-op if the signal was never attached to that measurement.
+- **`register_virtual_measurement(measurement, label)`** — adds the measurement to the application's pool: it now appears in the Signal Browser with a `"(virtual)"` badge, its Replace… action is disabled (there's no file to replace), and it otherwise behaves like a real measurement for offset/Primary/Sync purposes. `label` is auto-disambiguated against existing labels if it collides (`"My Measurement"` → `"My Measurement (2)"`) — you don't need to track uniqueness yourself. Calling this again with the *same* measurement instance that's already registered is a safe, logged no-op — you don't need to track registration state yourself either.
 
 **Teardown is automatic:** every virtual measurement your plugin has registered is removed from the pool the moment your plugin deactivates (Reload, or app shutdown) — you never need to close these yourself.
+
+### Growing a measurement over time
+
+`attach_virtual_signal`/`detach_virtual_signal` aren't limited to the initial create-and-register step above — a measurement can keep growing (or shrinking) for the whole session, from any later callback. This is the shape a "Signal Calculator"-style plugin wants: create and register the measurement once, then add (or replace) one computed signal at a time as the user keeps working, without ever creating a second measurement:
+
+```python
+def activate(self, context):
+    self._context = context
+    self._measurement = None
+    context.register_menu_action("Create Result Measurement", self._on_create)
+    context.register_menu_action("Add Another Result", self._on_add_result)
+
+def _on_create(self):
+    self._measurement = self._context.create_virtual_measurement()
+    self._context.register_virtual_measurement(self._measurement, "Results")
+
+def _on_add_result(self):
+    # Called again and again, e.g. each time the user submits a new
+    # formula — no new measurement is created, the same one just grows.
+    if self._measurement is None:
+        return
+    signal = self._context.create_virtual_signal("Result", self._resolver_for_latest_formula())
+    self._context.attach_virtual_signal(self._measurement, signal)
+```
+
+Each `attach_virtual_signal` call here shows up in the Signal Browser immediately, with no need to re-register anything.
 
 **The one real subtlety, worth understanding before you rely on `on_measurement_closed`:** when your plugin deactivates, it's unsubscribed from `measurement_closed` *before* its virtual measurements are torn down — deliberately, so it never gets a redundant "your own thing you already know about" callback during its own shutdown. This means:
 
@@ -85,4 +112,4 @@ If you need to confirm a virtual measurement was actually removed as part of you
 
 `subscribe(event_name, handler)` / `unsubscribe_all()` exist for the rare case where you need to subscribe or unsubscribe dynamically at runtime, rather than for your plugin's entire lifetime. For the normal case — "run this whenever X happens, for as long as my plugin is active" — override the matching `on_*()` method on your `Plugin` subclass instead (see `plugin-contract.md`); it's auto-wired for you with no `subscribe()` call needed, and automatically unsubscribed on deactivation.
 
-`event_name` must be one of: `"file_loaded"`, `"signal_added"`, `"signal_removed"`, `"selection_changed"`, `"cursor_moved"`, `"measurement_closed"`.
+`event_name` must be one of: `"file_loaded"`, `"signal_added"`, `"signal_removed"`, `"selection_changed"`, `"cursor_moved"`, `"measurement_closed"`, `"measurement_updated"`.

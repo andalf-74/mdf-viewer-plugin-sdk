@@ -7,6 +7,8 @@ You never construct these yourself; PluginContext builds and hands them
 to you.
 """
 
+from typing import Literal
+
 from PyQt6.QtGui import QColor
 
 from mdf_viewer.enums import CursorMode
@@ -19,6 +21,7 @@ class PluginMeasurementView:
     label: str
     offset_s: float
     is_primary: bool
+    is_virtual: bool
 
 class PluginSignalView:
     """Read-only view of one active (plotted) signal.
@@ -95,3 +98,15 @@ class PluginMeasurementClosedEvent:
 
     label: str
     is_virtual: bool
+
+class PluginMeasurementUpdatedEvent:
+    """Fires when a virtual measurement's channel tree gains or loses a
+    signal after registration. Carries the affected signal's name as a
+    plain string, not a PluginSignalView — the signal may never have
+    been plotted, so there's no live signal to build a view from.
+    """
+
+    label: str
+    is_virtual: bool
+    signal_name: str
+    change: Literal["attached", "detached"]
